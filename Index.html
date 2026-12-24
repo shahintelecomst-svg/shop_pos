@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shop Accounting, Due & Stock Management</title>
+    <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f4f6f9; margin: 0; padding: 20px; color: #333; }
+        .container { max-width: 1150px; margin: auto; }
+        h1 { text-align: center; color: #1e3a8a; margin-bottom: 20px; }
+
+        /* Dashboard Cards */
+        .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 15px; margin-bottom: 25px; }
+        .card { background: #fff; padding: 16px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); text-align: center; border-left: 5px solid #2563eb; }
+        .card h3 { margin: 0 0 8px; font-size: 14px; color: #64748b; }
+        .card p { margin: 0; font-size: 20px; font-weight: bold; color: #0f172a; }
+        .card.green { border-color: #16a34a; }
+        .card.orange { border-color: #ea580c; }
+        .card.purple { border-color: #9333ea; }
+        .card.red { border-color: #dc2626; }
+
+        /* Tabs */
+        .tabs { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .tab-btn { padding: 10px 16px; border: none; background: #e2e8f0; color: #1e293b; border-radius: 6px; cursor: pointer; font-weight: bold; }
+        .tab-btn.active { background: #2563eb; color: #fff; }
+
+        /* Sections & Forms */
+        .section { display: none; background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+        .section.active { display: block; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 15px; }
+        input, select { padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; width: 100%; }
+
+        /* Buttons */
+        button.submit-btn { padding: 10px 18px; background: #16a34a; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 14px; }
+        button.submit-btn:hover { background: #15803d; }
+        button.csv-btn { padding: 8px 14px; background: #0284c7; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; }
+        button.csv-btn:hover { background: #0369a1; }
+        button.print-btn { padding: 8px 14px; background: #0f766e; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 13px; }
+        button.print-btn:hover { background: #115e59; }
+        button.scan-btn { padding: 10px 14px; background: #7c3aed; color: #fff; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 14px; }
+        button.scan-btn:hover { background: #6d28d9; }
+        button.pay-btn { padding: 6px 10px; background: #16a34a; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        button.danger-btn { padding: 6px 10px; background: #dc2626; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; }
+        button.sm-print-btn { padding: 5px 9px; background: #0f766e; color: #fff; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; }
+
+        .header-row { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+        .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+
+        /* Tables */
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+        th, td { border: 1px solid #e2e8f0; padding: 10px; text-align: left; }
+        th { background-color: #f8fafc; color: #334155; }
+        .low-stock { color: #dc2626; font-weight: bold; }
+        .due-text { color: #dc2626; font-weight: bold; }
+        .paid-text { color: #16a34a; font-weight: bold; }
+
+        /* Scanner & Receipt Modals */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 999; align-items: center; justify-content: center; padding: 16px; }
+        .modal.active { display: flex; }
+        .modal-box { background: #fff; width: 100%; max-width: 480px; border-radius: 12px; padding: 18px; box-shadow: 0 10px 30px rgba(0,0,0,0.25); }
+        .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+        .modal-head h3 { margin: 0; color: #0f172a; }
+        #scannerVideo { width: 100%; max-height: 300px; background: #000; border-radius: 8px; object-fit: cover; }
+        .scanner-status { margin-top: 10px; font-size: 13px; color: #475569; min-height: 18px; }
+        .manual-row { display: flex; gap: 8px; margin-top: 10px; }
+
+        .receipt-paper { font-family: 'Courier New', Courier, monospace; border: 1px dashed #94a3b8; padding: 16px; border-radius: 8px; background: #fff; color: #0f172a; }
+        .receipt-title { text-align: center; font-weight: bold; font-size: 18px; margin-bottom: 4px; }
+        .receipt-meta { text-align: center; font-size: 12px; color: #475569; margin-bottom: 12px; }
+        .receipt-line { display: flex; justify-content: space-between; font-size: 13px; margin: 6px 0; }
+        .receipt-divider { border-top: 1px dashed #94a3b8; margin: 10px 0; }
+        .receipt-total { font-weight: bold; font-size: 15px; }
+
+        @media print {
+            body * { visibility: hidden; }
+            #receiptPrintable, #receiptPrintable * { visibility: visible; }
+            #receiptPrintable { position: fixed; left: 0; top: 0; width: 100%; border: none; padding: 0; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Shop Accounting, Due & Stock Software</h1>
+
+    <!-- Dashboard -->
+    <div class="cards">
+        <div class="card">
+            <h3>Total Products</h3>
+            <p id="totalProducts">0</p>
+        </div>
+        <div class="card orange">
+            <h3>Total Purchase</h3>
+            <p id="totalPurchase">0.00</p>
+        </div>
+        <div class="card green">
+            <h3>Total Sales</h3>
+            <p id="totalSale">0.00</p>
+        </div>
+        <div class="card red">
+            <h3>Total Due</h3>
+            <p id="totalDue">0.00</p>
+        </div>
+        <div class="card purple">
+            <h3>Estimated Profit</h3>
+            <p id="totalProfit">0.00</p>
+        </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <div class="tabs">
+        <button class="tab-btn active" onclick="openTab('stockTab', this)">Stock & Products</button>
+        <button class="tab-btn" onclick="openTab('purchaseTab', this)">Purchase</button>
+        <button class="tab-btn" onclick="openTab('saleTab', this)">Sale</button>
+        <button class="tab-btn" onclick="openTab('dueTab', this)">Customer Due</button>
+        <button class="tab-btn" onclick="openTab('historyTab', this)">History</button>
+    </div>
+
+    <!-- Stock & Products -->
+    <div id="stockTab" class="section active">
+        <h2>Add New Product</h2>
+        <div class="form-grid">
+            <input type="text" id="pBarcode" placeholder="Barcode (optional)">
+            <button type="button" class="scan-btn" onclick="openScanner('stock')">Scan Barcode</button>
+            <input type="text" id="pName" placeholder="Product name">
+            <input type="number" id="pBuyPrice" placeholder="Unit buy price">
+            <input type="number" id="pSellPrice" placeholder="Unit sell price">
+            <input type="number" id="pStock" placeholder="Opening stock qty">
+            <button class="submit-btn" onclick="addProduct()">Add Product</button>
+        </div>
+
+        <div class="header-row">
+            <h2>Current Stock</h2>
+            <button class="csv-btn" onclick="exportStockCSV()">Export Stock CSV</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Barcode</th>
+                        <th>Product</th>
+                        <th>Buy Price</th>
+                        <th>Sell Price</th>
+                        <th>Stock</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="productTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Purchase -->
+    <div id="purchaseTab" class="section">
+        <h2>Record Purchase (Stock In)</h2>
+        <div class="form-grid">
+            <input type="text" id="buyUsbScan" placeholder="USB Scan barcode + Enter" onkeydown="handleUsbScan(event, 'purchase')">
+            <button type="button" class="scan-btn" onclick="openScanner('purchase')">Camera Scan</button>
+            <select id="buyProductSelect"></select>
+            <input type="number" id="buyQty" placeholder="Quantity">
+            <input type="number" id="buyUnitPrice" placeholder="Unit buy price">
+            <button class="submit-btn" onclick="recordPurchase()">Save Purchase</button>
+        </div>
+    </div>
+
+    <!-- Sale -->
+    <div id="saleTab" class="section">
+        <div class="header-row">
+            <h2>Record Sale (Cash / Due)</h2>
+            <button type="button" class="print-btn" onclick="printLastReceipt()">Print Last Receipt</button>
+        </div>
+        <div class="form-grid">
+            <input type="text" id="sellUsbScan" placeholder="USB Scan barcode + Enter" onkeydown="handleUsbScan(event, 'sale')">
+            <button type="button" class="scan-btn" onclick="openScanner('sale')">Camera Scan</button>
+            <select id="sellProductSelect" onchange="autoFillSellPrice()"></select>
+            <input type="number" id="sellQty" placeholder="Quantity" oninput="calcSaleTotal()">
+            <input type="number" id="sellUnitPrice" placeholder="Unit sell price" oninput="calcSaleTotal()">
+            <input type="text" id="sellTotalDisplay" placeholder="Total Bill: 0.00" readonly style="background:#f8fafc; font-weight:bold;">
+        </div>
+        <div class="form-grid">
+            <input type="text" id="custName" placeholder="Customer name (required for due)">
+            <input type="text" id="custPhone" placeholder="Phone number (optional)">
+            <input type="number" id="paidAmount" placeholder="Cash paid (blank = full cash)">
+            <button class="submit-btn" onclick="recordSale()">Save Sale</button>
+        </div>
+    </div>
+
+    <!-- Customer Due -->
+    <div id="dueTab" class="section">
+        <div class="header-row">
+            <h2>Customer Due Ledger</h2>
+            <button class="csv-btn" onclick="exportDueCSV()">Export Due CSV</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Customer</th>
+                        <th>Phone</th>
+                        <th>Items</th>
+                        <th>Total</th>
+                        <th>Paid</th>
+                        <th>Due</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="dueTable"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- History -->
+    <div id="historyTab" class="section">
+        <div class="header-row">
+            <h2>Transaction History</h2>
+            <div class="btn-group">
+                <button class="csv-btn" onclick="exportHistoryCSV()">Export History CSV</button>
+                <button class="danger-btn" onclick="resetAllData()">Reset All Data</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Type</th>
+                        <th>Product</th>
+                        <th>Customer</th>
+                        <th>Qty</th>
+                        <th>Unit Price</th>
+                        <th>Total</th>
+                        <th>Receipt</th>
+                    </tr>
+                </thead>
+                <tbody id="historyTable"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Barcode Scanner Modal -->
+<div id="scannerModal" class="modal">
+    <div class="modal-box">
+        <div class="modal-head">
+            <h3>Barcode Scanner</h3>
+            <button type="button" class="danger-btn" onclick="closeScanner()">Close</button>
+        </div>
+        <video id="scannerVideo" playsinline muted></video>
+        <div class="scanner-status" id="scannerStatus">Initializing camera...</div>
+        <div class="manual-row">
+            <input type="text" id="manualBarcodeInput" placeholder="Enter or paste barcode manually">
+            <button type="button" class="submit-btn" onclick="applyBarcode(document.getElementById('manualBarcodeInput').value.trim())">Use</button>
+        </div>
+    </div>
+</div>
+
+<!-- Receipt / Invoice Modal -->
+<div id="receiptModal" class="modal">
+    <div class="modal-box">
+        <div class="modal-head">
+            <h3>Sales Receipt</h3>
+            <button type="button" class="danger-btn" onclick="closeReceipt()">Close</button>
+        </div>
+        <div id="receiptPrintable" class="receipt-paper"></div>
+        <div class="manual-row">
+            <button type="button" class="print-btn" style="width:100%;" onclick="window.print()">Print / Save PDF</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let products = JSON.parse(localStorage.getItem('shop_en_products')) || [];
+    let transactions = JSON.parse(localStorage.getItem('shop_en_transactions')) || [];
+    let dues = JSON.parse(localStorage.getItem('shop_en_dues')) || [];
+
+    let codeReader = null;
+    let scanTarget = null;
+    let scanLocked = false;
+
+    function saveData() {
+        localStorage.setItem('shop_en_products', JSON.stringify(products));
+        localStorage.setItem('shop_en_transactions', JSON.stringify(transactions));
+        localStorage.setItem('shop_en_dues', JSON.stringify(dues));
+        renderAll();
+    }
+
+    function openTab(tabId, btn) {
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(tabId).classList.add('active');
+        if (btn) btn.classList.add('active');
+    }
+
+    function addProduct() {
+        const barcode = document.getElementById('pBarcode').value.trim();
+        const name = document.getElementById('pName').value.trim();
+        const buyPrice = parseFloat(document.getElementById('pBuyPrice').value) || 0;
+        const sellPrice = parseFloat(document.getElementById('pSellPrice').value) || 0;
+        const stock = parseInt(document.getElementById('pStock').value) || 0;
+
+        if (!name || buyPrice <= 0 || sellPrice <= 0) {
+            alert("Please enter valid product name, buy price, and sell price.");
+            return;
+        }
+
+        if (barcode && products.some(p => p.barcode === barcode)) {
+            alert("A product with this barcode already exists.");
+            return;
+        }
+
+        products.push({ id: Date.now(), barcode, name, buyPrice, sellPrice, stock });
+
+        if (stock > 0) {
+            transactions.push({
+                id: Date.now() + 1,
+                date: new Date().toLocaleDateString('en-CA'),
+                type: 'Opening Purchase',
+                productName: name,
+                customer: '-',
+                phone: '-',
+                qty: stock,
+                unitPrice: buyPrice,
+                total: stock * buyPrice,
+                paid: stock * buyPrice,
+                due: 0,
+                profit: 0
+            });
+        }
+
+        document.getElementById('pBarcode').value = '';
+        document.getElementById('pName').value = '';
+        document.getElementById('pBuyPrice').value = '';
+        document.getElementById('pSellPrice').value = '';
+        document.getElementById('pStock').value = '';
+        saveData();
+        alert("Product added successfully.");
+    }
+
+    function deleteProduct(id) {
+        if (confirm("Are you sure you want to delete this product?")) {
+            products = products.filter(p => p.id !== id);
+            saveData();
+        }
+    }
+
+    function recordPurchase() {
+        const id = parseInt(document.getElementById('buyProductSelect').value);
+        const qty = parseInt(document.getElementById('buyQty').value) || 0;
+        const unitPrice = parseFloat(document.getElementById('buyUnitPrice').value) || 0;
+
+        const product = products.find(p => p.id === id);
+        if (!product || qty <= 0 || unitPrice <= 0) {
+            alert("Please select a product and enter valid quantity and price.");
+            return;
+        }
+
+        product.stock += qty;
+        product.buyPrice = unitPrice;
+        transactions.push({
+            id: Date.now(),
+            date: new Date().toLocaleDateString('en-CA'),
+            type: 'Purchase',
+            productName: product.name,
+            customer: '-',
+            phone: '-',
+            qty,
+            unitPrice,
+            total: qty * unitPrice,
+            paid: qty * unitPrice,
+            due: 0,
+            profit: 0
+        });
+
+        document.getElementById('buyQty').value = '';
+        document.getElementById('buyUnitPrice').value = '';
+        document.getElementById('buyUsbScan').value = '';
+        saveData();
+        alert("Purchase recorded and stock updated.");
+    }
+
+    function autoFillSellPrice() {
+        const id = parseInt(document.getElementById('sellProductSelect').value);
+        const product = products.find(p => p.id === id);
+        if (product) {
+            document.getElementById('sellUnitPrice').value = product.sellPrice;
+            calcSaleTotal();
+        }
+    }
+
+    function calcSaleTotal() {
+        const qty = parseInt(document.getElementById('sellQty').value) || 0;
+        const unitPrice = parseFloat(document.getElementById('sellUnitPrice').value) || 0;
+        document.getElementById('sellTotalDisplay').value = "Total Bill: " + (qty * unitPrice).toFixed(2);
+    }
+
+    function recordSale() {
+        const id = parseInt(document.getElementById('sellProductSelect').value);
+        const qty = parseInt(document.getElementById('sellQty').value) || 0;
+        const unitPrice = parseFloat(document.getElementById('sellUnitPrice').value) || 0;
+        const custName = document.getElementById('custName').value.trim();
+        const custPhone = document.getElementById('custPhone').value.trim();
+        const paidInput = document.getElementById('paidAmount').value.trim();
+
+        const product = products.find(p => p.id === id);
+        if (!product || qty <= 0 || unitPrice <= 0) {
+            alert("Please select a product and enter valid quantity and price.");
+            return;
+        }
+
+        if (product.stock < qty) {
+            alert(`Insufficient stock. Available stock: ${product.stock}`);
+            return;
+        }
+
+        const total = qty * unitPrice;
+        const paid = paidInput === '' ? total : (parseFloat(paidInput) || 0);
+        const dueAmount = total - paid;
+
+        if (dueAmount < 0) {
+            alert("Paid amount cannot exceed the total bill.");
+            return;
+        }
+
+        if (dueAmount > 0 && !custName) {
+            alert("Customer name is required for due sales.");
+            return;
+        }
+
+        product.stock -= qty;
+        const profit = (unitPrice - product.buyPrice) * qty;
+        const dateStr = new Date().toLocaleDateString('en-CA');
+        const txId = Date.now();
+
+        const tx = {
+            id: txId,
+            date: dateStr,
+            type: dueAmount > 0 ? 'Sale (Due)' : 'Sale (Cash)',
+            productName: product.name,
+            customer: custName || 'Cash Customer',
+            phone: custPhone || '-',
+            qty,
+            unitPrice,
+            total,
+            paid,
+            due: dueAmount,
+            profit
+        };
+        transactions.push(tx);
+
+        if (dueAmount > 0) {
+            dues.push({
+                id: Date.now() + 2,
+                date: dateStr,
+                custName,
+                custPhone: custPhone || '-',
+                itemDesc: `${product.name} (${qty})`,
+                total,
+                paid,
+                due: dueAmount
+            });
+        }
+
+        document.getElementById('sellQty').value = '';
+        document.getElementById('custName').value = '';
+        document.getElementById('custPhone').value = '';
+        document.getElementById('paidAmount').value = '';
+        document.getElementById('sellUsbScan').value = '';
+        document.getElementById('sellTotalDisplay').value = 'Total Bill: 0.00';
+        saveData();
+
+        if (confirm(dueAmount > 0 ? `Sale saved! Due: ${dueAmount.toFixed(2)}. Print receipt?` : "Cash sale saved. Print receipt?")) {
+            openReceipt(txId);
+        }
+    }
+
+    function payDue(dueId) {
+        const record = dues.find(d => d.id === dueId);
+        if (!record) return;
+
+        const amountStr = prompt(`${record.custName} has due: ${record.due.toFixed(2)}\nEnter payment amount:`, record.due);
+        if (amountStr === null) return;
+
+        const payAmt = parseFloat(amountStr) || 0;
+        if (payAmt <= 0 || payAmt > record.due) {
+            alert("Enter a valid payment amount.");
+            return;
+        }
+
+        record.paid += payAmt;
+        record.due -= payAmt;
+
+        transactions.push({
+            id: Date.now(),
+            date: new Date().toLocaleDateString('en-CA'),
+            type: 'Due Collection',
+            productName: record.itemDesc,
+            customer: record.custName,
+            phone: record.custPhone || '-',
+            qty: '-',
+            unitPrice: '-',
+            total: payAmt,
+            paid: payAmt,
+            due: 0,
+            profit: 0
+        });
+
+        saveData();
+        alert(`Payment of ${payAmt.toFixed(2)} recorded.`);
+    }
+
+    /* USB Barcode Scanner (Keyboard Wedge + Enter) */
+    function handleUsbScan(event, target) {
+        if (event.key === 'Enter') {
+            event.preventDefault();
+            const code = event.target.value.trim();
+            scanTarget = target;
+            applyBarcode(code);
+            event.target.value = '';
+        }
+    }
+
+    /* Camera Barcode Scanner */
+    async function openScanner(target) {
+        scanTarget = target;
+        scanLocked = false;
+        document.getElementById('manualBarcodeInput').value = '';
+        document.getElementById('scannerModal').classList.add('active');
+        const statusEl = document.getElementById('scannerStatus');
+
+        if (!window.ZXing || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            statusEl.textContent = "Camera scanner unavailable here. Enter barcode manually below.";
+            return;
+        }
+
+        try {
+            if (!codeReader) {
+                codeReader = new ZXing.BrowserMultiFormatReader();
+            }
+            statusEl.textContent = "Point camera at barcode...";
+            await codeReader.decodeFromVideoDevice(null, 'scannerVideo', (result) => {
+                if (result && !scanLocked) {
+                    scanLocked = true;
+                    applyBarcode(result.getText().trim());
+                }
+            });
+        } catch (e) {
+            statusEl.textContent = "Camera access denied or blocked. Enter barcode manually below.";
+        }
+    }
+
+    function closeScanner() {
+        document.getElementById('scannerModal').classList.remove('active');
+        if (codeReader) {
+            codeReader.reset();
+        }
+        scanLocked = false;
+    }
+
+    function applyBarcode(code) {
+        if (!code) {
+            alert("Please enter or scan a barcode.");
+            return;
+        }
+
+        closeScanner();
+
+        if (scanTarget === 'stock') {
+            document.getElementById('pBarcode').value = code;
+            document.getElementById('pName').focus();
+            return;
+        }
+
+        const matched = products.find(p => p.barcode && p.barcode === code);
+        if (!matched) {
+            if (confirm(`No product found with barcode "${code}". Add it in Stock & Products?`)) {
+                const stockBtn = document.querySelectorAll('.tab-btn')[0];
+                openTab('stockTab', stockBtn);
+                document.getElementById('pBarcode').value = code;
+                document.getElementById('pName').focus();
+            }
+            return;
+        }
+
+        if (scanTarget === 'purchase') {
+            document.getElementById('buyProductSelect').value = matched.id;
+            document.getElementById('buyUnitPrice').value = matched.buyPrice;
+            document.getElementById('buyQty').focus();
+        } else if (scanTarget === 'sale') {
+            document.getElementById('sellProductSelect').value = matched.id;
+            autoFillSellPrice();
+            if (!document.getElementById('sellQty').value) {
+                document.getElementById('sellQty').value = 1;
+                calcSaleTotal();
+            }
+            document.getElementById('sellQty').focus();
+        }
+    }
+
+    /* Receipt / Invoice Print */
+    function openReceipt(txId) {
+        const tx = transactions.find(t => t.id === txId);
+        if (!tx) return;
+
+        const paid = tx.paid !== undefined ? tx.paid : tx.total;
+        const due = tx.due !== undefined ? tx.due : 0;
+
+        document.getElementById('receiptPrintable').innerHTML = `
+            <div class="receipt-title">SHOP RECEIPT</div>
+            <div class="receipt-meta">Invoice #${tx.id} | Date: ${tx.date}</div>
+            <div class="receipt-divider"></div>
+            <div class="receipt-line"><span>Type:</span><span>${tx.type}</span></div>
+            <div class="receipt-line"><span>Customer:</span><span>${tx.customer || 'Cash Customer'}</span></div>
+            <div class="receipt-line"><span>Phone:</span><span>${tx.phone || '-'}</span></div>
+            <div class="receipt-divider"></div>
+            <div class="receipt-line"><span>Item:</span><span>${tx.productName}</span></div>
+            <div class="receipt-line"><span>Qty x Price:</span><span>${tx.qty} x ${tx.unitPrice === '-' ? '-' : Number(tx.unitPrice).toFixed(2)}</span></div>
+            <div class="receipt-divider"></div>
+            <div class="receipt-line receipt-total"><span>Total:</span><span>${Number(tx.total).toFixed(2)}</span></div>
+            <div class="receipt-line"><span>Paid:</span><span>${Number(paid).toFixed(2)}</span></div>
+            <div class="receipt-line"><span>Due:</span><span>${Number(due).toFixed(2)}</span></div>
+            <div class="receipt-divider"></div>
+            <div class="receipt-meta">Thank you for shopping with us!</div>
+        `;
+        document.getElementById('receiptModal').classList.add('active');
+    }
+
+    function printLastReceipt() {
+        const lastSale = [...transactions].reverse().find(t => t.type && t.type.includes('Sale'));
+        if (!lastSale) {
+            alert("No sale receipt found yet.");
+            return;
+        }
+        openReceipt(lastSale.id);
+    }
+
+    function closeReceipt() {
+        document.getElementById('receiptModal').classList.remove('active');
+    }
+
+    function downloadCSV(filename, rows) {
+        const csvContent = "\uFEFF" + rows.map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(",")).join("\n");
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = filename;
+        link.click();
+    }
+
+    function exportStockCSV() {
+        const rows = [["Barcode", "Product", "Buy Price", "Sell Price", "Stock"]];
+        products.forEach(p => rows.push([p.barcode || '-', p.name, p.buyPrice, p.sellPrice, p.stock]));
+        downloadCSV("stock_report.csv", rows);
+    }
+
+    function exportDueCSV() {
+        const rows = [["Date", "Customer", "Phone", "Items", "Total", "Paid", "Due"]];
+        dues.forEach(d => rows.push([d.date, d.custName, d.custPhone, d.itemDesc, d.total, d.paid, d.due]));
+        downloadCSV("customer_due_report.csv", rows);
+    }
+
+    function exportHistoryCSV() {
+        const rows = [["Date", "Type", "Product", "Customer", "Qty", "Unit Price", "Total"]];
+        transactions.forEach(t => rows.push([t.date, t.type, t.productName, t.customer || '-', t.qty, t.unitPrice, t.total]));
+        downloadCSV("transaction_history.csv", rows);
+    }
+
+    function resetAllData() {
+        if (confirm("This will delete all products, dues, and history. Are you sure?")) {
+            localStorage.removeItem('shop_en_products');
+            localStorage.removeItem('shop_en_transactions');
+            localStorage.removeItem('shop_en_dues');
+            products = [];
+            transactions = [];
+            dues = [];
+            renderAll();
+        }
+    }
+
+    function renderAll() {
+        const pTable = document.getElementById('productTable');
+        const buySelect = document.getElementById('buyProductSelect');
+        const sellSelect = document.getElementById('sellProductSelect');
+
+        pTable.innerHTML = '';
+        buySelect.innerHTML = '<option value="">Select product</option>';
+        sellSelect.innerHTML = '<option value="">Select product</option>';
+
+        products.forEach(p => {
+            const stockClass = p.stock <= 5 ? 'low-stock' : '';
+            pTable.innerHTML += `
+                <tr>
+                    <td>${p.barcode || '-'}</td>
+                    <td>${p.name}</td>
+                    <td>${p.buyPrice.toFixed(2)}</td>
+                    <td>${p.sellPrice.toFixed(2)}</td>
+                    <td class="${stockClass}">${p.stock} ${p.stock <= 5 ? '(Low!)' : ''}</td>
+                    <td><button class="danger-btn" onclick="deleteProduct(${p.id})">Delete</button></td>
+                </tr>`;
+            buySelect.innerHTML += `<option value="${p.id}">${p.name} (Stock: ${p.stock})</option>`;
+            sellSelect.innerHTML += `<option value="${p.id}">${p.name} (Stock: ${p.stock})</option>`;
+        });
+
+        const dTable = document.getElementById('dueTable');
+        dTable.innerHTML = '';
+        let totalDue = 0;
+
+        dues.slice().reverse().forEach(d => {
+            totalDue += d.due;
+            dTable.innerHTML += `
+                <tr>
+                    <td>${d.date}</td>
+                    <td>${d.custName}</td>
+                    <td>${d.custPhone}</td>
+                    <td>${d.itemDesc}</td>
+                    <td>${d.total.toFixed(2)}</td>
+                    <td>${d.paid.toFixed(2)}</td>
+                    <td class="${d.due > 0 ? 'due-text' : 'paid-text'}">${d.due > 0 ? d.due.toFixed(2) : 'Paid'}</td>
+                    <td>${d.due > 0 ? `<button class="pay-btn" onclick="payDue(${d.id})">Collect</button>` : '-'}</td>
+                </tr>`;
+        });
+
+        const hTable = document.getElementById('historyTable');
+        hTable.innerHTML = '';
+        let totalBuy = 0, totalSell = 0, totalProfit = 0;
+
+        transactions.slice().reverse().forEach(t => {
+            if (t.type.includes('Purchase')) totalBuy += t.total;
+            if (t.type.includes('Sale')) {
+                totalSell += t.total;
+                totalProfit += t.profit || 0;
+            }
+            const printBtn = (t.type && t.type.includes('Sale') && t.id)
+                ? `<button class="sm-print-btn" onclick="openReceipt(${t.id})">Print</button>`
+                : '-';
+            hTable.innerHTML += `
+                <tr>
+                    <td>${t.date}</td>
+                    <td><strong>${t.type}</strong></td>
+                    <td>${t.productName}</td>
+                    <td>${t.customer || '-'}</td>
+                    <td>${t.qty}</td>
+                    <td>${t.unitPrice === '-' ? '-' : Number(t.unitPrice).toFixed(2)}</td>
+                    <td>${Number(t.total).toFixed(2)}</td>
+                    <td>${printBtn}</td>
+                </tr>`;
+        });
+
+        document.getElementById('totalProducts').innerText = products.length;
+        document.getElementById('totalPurchase').innerText = totalBuy.toFixed(2);
+        document.getElementById('totalSale').innerText = totalSell.toFixed(2);
+        document.getElementById('totalDue').innerText = totalDue.toFixed(2);
+        document.getElementById('totalProfit').innerText = totalProfit.toFixed(2);
+    }
+
+    renderAll();
+</script>
+</body>
+</html>
